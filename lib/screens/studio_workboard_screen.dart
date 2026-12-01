@@ -537,7 +537,15 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
         }
       }
       return true;
-    }).toList();
+    }).toList()
+      ..sort((a, b) {
+        final dateCmp = _parseTaskDate(b.date).compareTo(_parseTaskDate(a.date));
+        if (dateCmp != 0) return dateCmp;
+        final tsA = int.tryParse(RegExp(r'\d{10,}').firstMatch(a.id)?.group(0) ?? '') ?? 0;
+        final tsB = int.tryParse(RegExp(r'\d{10,}').firstMatch(b.id)?.group(0) ?? '') ?? 0;
+        if (tsA != tsB) return tsB.compareTo(tsA);
+        return b.id.compareTo(a.id);
+      });
   }
 
   // --- ACTIONS: WORK BRIEF POPUP, UPDATE STATUS, EDIT, ATTACH, DELETE ---
@@ -4942,7 +4950,7 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        '4 Active',
+                        '6 Active',
                         style: GoogleFonts.jetBrainsMono(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
