@@ -16,10 +16,12 @@ import 'package:studio_track/widgets/studio_time_picker.dart';
 
 enum TaskStatus {
   inProgress('Started', Color(0xFF3B82F6), Color(0xFFEFF6FF), Color(0xFF2563EB)),
+  paused('Paused', Color(0xFF8B5CF6), Color(0xFFF5F3FF), Color(0xFF6D28D9)),
   completed('Completed', Color(0xFF10B981), Color(0xFFECFDF5), Color(0xFF047857)),
   pending('Pending', Color(0xFFEF4444), Color(0xFFFEF2F2), Color(0xFFB91C1C)),
   progressed('Progressed', Color(0xFFF59E0B), Color(0xFFFFFBEB), Color(0xFFB45309)),
-  assigned('Assigned', Color(0xFF800020), Color(0xFFFDF2F4), Color(0xFF800020));
+  assigned('Assigned', Color(0xFF800020), Color(0xFFFDF2F4), Color(0xFF800020)),
+  leave('Leave', Color(0xFFDC2626), Color(0xFFFEE2E2), Color(0xFFB91C1C));
 
   final String label;
   final Color dotColor;
@@ -66,6 +68,8 @@ class StudioTask {
   String timeLogged;
   List<TaskAttachment> attachments;
   bool isPriority;
+  bool isLeave;
+  String leaveDuration;
 
   StudioTask({
     required this.id,
@@ -82,6 +86,8 @@ class StudioTask {
     required this.timeLogged,
     List<TaskAttachment>? attachments,
     this.isPriority = false,
+    this.isLeave = false,
+    this.leaveDuration = 'Full Day',
   }) : attachments = attachments ?? [];
 }
 
@@ -348,6 +354,7 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
 
   bool _isTaskInActiveTimeframe(StudioTask task) {
     final isGlobalStatusFilter = _selectedStatus == 'Started' ||
+        _selectedStatus == 'Paused' ||
         _selectedStatus == 'In Progress' ||
         _selectedStatus == 'Pending' ||
         _selectedStatus == 'Assigned';
@@ -1015,7 +1022,7 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
                       ),
                       const SizedBox(height: 8),
                       ...TaskStatus.values.where((s) {
-                        if (s == TaskStatus.progressed) return false;
+                        if (s == TaskStatus.progressed || s == TaskStatus.leave) return false;
                         if (s == TaskStatus.assigned) {
                           return task.status == TaskStatus.assigned ||
                               task.designerName.trim().toLowerCase() != 'sabith amjadi';
@@ -1137,6 +1144,38 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
                                     Text(
                                       'Started at ${_formatTimeOfDay(startTime)} • End time: --- (Will calculate total hours when finished/pending)',
                                       style: GoogleFonts.jetBrainsMono(fontSize: 10.5, color: const Color(0xFF3B82F6)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ] else if (currentStatus == TaskStatus.paused) ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF5F3FF),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFDDD6FE)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.pause_circle_outline_rounded, size: 18, color: Color(0xFF6D28D9)),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Session Paused (Lunch / Break)',
+                                      style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: const Color(0xFF5B21B6)),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Started at ${_formatTimeOfDay(startTime)} • Switch back to "Started" when work resumes.',
+                                      style: GoogleFonts.jetBrainsMono(fontSize: 10.5, color: const Color(0xFF7C3AED)),
                                     ),
                                   ],
                                 ),
@@ -1359,6 +1398,9 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
                                 } else if (currentStatus == TaskStatus.inProgress) {
                                   task.timeWindow = '${_formatTimeOfDay(startTime)} - ---';
                                   task.timeLogged = 'Started';
+                                } else if (currentStatus == TaskStatus.paused) {
+                                  task.timeWindow = '${_formatTimeOfDay(startTime)} - ---';
+                                  task.timeLogged = 'Paused';
                                 } else {
                                   task.timeWindow = '${_formatTimeOfDay(startTime)} - ${_formatTimeOfDay(endTime)}';
                                   task.timeLogged = calculated.formattedLogged;
@@ -1378,7 +1420,9 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
                                         ? 'Task status kept as Assigned for ${task.designerName}'
                                         : currentStatus == TaskStatus.inProgress
                                             ? 'Work started for "${task.workName}"'
-                                            : progressedCount > 0
+                                            : currentStatus == TaskStatus.paused
+                                                ? 'Work paused for "${task.workName}"'
+                                                : progressedCount > 0
                                                 ? 'Completed "${task.workName}" • $progressedCount previous pending task(s) updated to Progressed'
                                                 : 'Updated "${task.workName}" to ${currentStatus.label} • Logged: ${calculated.formattedLogged}',
                                   ),
@@ -1822,6 +1866,7 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
                                     ),
                                     items: [
                                       const DropdownMenuItem(value: TaskStatus.inProgress, child: Text('Started')),
+                                      const DropdownMenuItem(value: TaskStatus.paused, child: Text('Paused')),
                                       const DropdownMenuItem(value: TaskStatus.pending, child: Text('Pending')),
                                       const DropdownMenuItem(value: TaskStatus.completed, child: Text('Completed')),
                                       if (selectedStatus == TaskStatus.progressed)
@@ -2042,13 +2087,16 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
                             if (selectedStatus == TaskStatus.assigned) {
                               finalWindow = _formatTimeOfDay(selectedStartTime);
                               finalLogged = 'Assigned';
-                            } else if (selectedEndTime != null && selectedStatus != TaskStatus.inProgress) {
+                            } else if (selectedEndTime != null && selectedStatus != TaskStatus.inProgress && selectedStatus != TaskStatus.paused) {
                               final calc = _calculateTimeLogged(selectedStartTime, selectedEndTime!);
                               finalWindow = '${_formatTimeOfDay(selectedStartTime)} - ${_formatTimeOfDay(selectedEndTime!)}';
                               finalLogged = calc.formattedLogged;
                             } else if (selectedStatus == TaskStatus.inProgress) {
                               finalWindow = '${_formatTimeOfDay(selectedStartTime)} - ---';
                               finalLogged = 'Started';
+                            } else if (selectedStatus == TaskStatus.paused) {
+                              finalWindow = '${_formatTimeOfDay(selectedStartTime)} - ---';
+                              finalLogged = 'Paused';
                             } else {
                               finalWindow = '${_formatTimeOfDay(selectedStartTime)} - ---';
                               finalLogged = '---';
@@ -3195,6 +3243,468 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
     if (lower.contains('video') || lower.contains('3d') || lower.contains('motion')) return 'Video';
     if (lower.contains('edit') || lower.contains('retouch')) return 'Editing';
     return 'Logo';
+  }
+
+  void _openMarkAsLeaveDialog() {
+    final reasonCtrl = TextEditingController();
+    String selectedDateStr = (_selectedDateFilter == 'Yesterday')
+        ? _yesterdayDateStr
+        : (_selectedDateFilter == 'Custom')
+            ? _formatDate(_selectedCustomDate)
+            : _todayDateStr;
+    String selectedDesignerName = designers.first.name;
+    String selectedLeaveDuration = 'Full Day'; // 'Full Day' or 'Half Day'
+    String? errorMessage;
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return Dialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              backgroundColor: Colors.white,
+              insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+              child: Container(
+                width: 520,
+                padding: const EdgeInsets.all(32),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Header
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'STAFF ABSENCE ENTRY',
+                                  style: GoogleFonts.jetBrainsMono(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.2,
+                                    color: const Color(0xFFDC2626),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Mark Staff as Leave',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFF0F172A),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            icon: const Icon(Icons.close_rounded, color: Color(0xFF64748B)),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Row 1: Date & Staff Name
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'LEAVE DATE',
+                                  style: GoogleFonts.jetBrainsMono(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.9,
+                                    color: const Color(0xFF64748B),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(6),
+                                  onTap: () async {
+                                    final picked = await showDatePicker(
+                                      context: context,
+                                      initialDate: _parseTaskDate(selectedDateStr),
+                                      firstDate: DateTime(2024),
+                                      lastDate: DateTime(2030),
+                                    );
+                                    if (picked != null) {
+                                      setDialogState(() {
+                                        selectedDateStr = _formatDate(picked);
+                                      });
+                                    }
+                                  },
+                                  child: Container(
+                                    height: 42,
+                                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF1F4FA),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          selectedDateStr,
+                                          style: GoogleFonts.jetBrainsMono(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: const Color(0xFF0F172A),
+                                          ),
+                                        ),
+                                        const Icon(Icons.calendar_today_rounded, size: 15, color: Color(0xFF64748B)),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'STAFF NAME',
+                                  style: GoogleFonts.jetBrainsMono(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.9,
+                                    color: const Color(0xFF64748B),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Container(
+                                  height: 42,
+                                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF1F4FA),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: DropdownButtonHideUnderline(
+                                    child: DropdownButton<String>(
+                                      value: designers.any((d) => d.name == selectedDesignerName)
+                                          ? selectedDesignerName
+                                          : designers.first.name,
+                                      isExpanded: true,
+                                      icon: const Icon(Icons.unfold_more_rounded, size: 18, color: Color(0xFF475569)),
+                                      style: GoogleFonts.inter(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w500,
+                                        color: const Color(0xFF0F172A),
+                                      ),
+                                      items: designers.map((d) {
+                                        return DropdownMenuItem(
+                                          value: d.name,
+                                          child: Text(d.name),
+                                        );
+                                      }).toList(),
+                                      onChanged: (val) {
+                                        if (val != null) {
+                                          setDialogState(() {
+                                            selectedDesignerName = val;
+                                          });
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+
+                      // Row 2: Half Day / Full Day Selection
+                      Text(
+                        'LEAVE DURATION',
+                        style: GoogleFonts.jetBrainsMono(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.9,
+                          color: const Color(0xFF64748B),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => setDialogState(() => selectedLeaveDuration = 'Full Day'),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                decoration: BoxDecoration(
+                                  color: selectedLeaveDuration == 'Full Day'
+                                      ? const Color(0xFFFEE2E2)
+                                      : const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: selectedLeaveDuration == 'Full Day'
+                                        ? const Color(0xFFDC2626)
+                                        : const Color(0xFFE2E8F0),
+                                    width: selectedLeaveDuration == 'Full Day' ? 1.5 : 1,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      selectedLeaveDuration == 'Full Day'
+                                          ? Icons.radio_button_checked
+                                          : Icons.radio_button_off,
+                                      size: 18,
+                                      color: selectedLeaveDuration == 'Full Day'
+                                          ? const Color(0xFFDC2626)
+                                          : const Color(0xFF94A3B8),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Full Day',
+                                            style: GoogleFonts.inter(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w700,
+                                              color: selectedLeaveDuration == 'Full Day'
+                                                  ? const Color(0xFF991B1B)
+                                                  : const Color(0xFF1E293B),
+                                            ),
+                                          ),
+                                          Text(
+                                            'Entire studio day',
+                                            style: GoogleFonts.inter(
+                                              fontSize: 11,
+                                              color: selectedLeaveDuration == 'Full Day'
+                                                  ? const Color(0xFFB91C1C)
+                                                  : const Color(0xFF64748B),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => setDialogState(() => selectedLeaveDuration = 'Half Day'),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                decoration: BoxDecoration(
+                                  color: selectedLeaveDuration == 'Half Day'
+                                      ? const Color(0xFFFFEDD5)
+                                      : const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: selectedLeaveDuration == 'Half Day'
+                                        ? const Color(0xFFEA580C)
+                                        : const Color(0xFFE2E8F0),
+                                    width: selectedLeaveDuration == 'Half Day' ? 1.5 : 1,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      selectedLeaveDuration == 'Half Day'
+                                          ? Icons.radio_button_checked
+                                          : Icons.radio_button_off,
+                                      size: 18,
+                                      color: selectedLeaveDuration == 'Half Day'
+                                          ? const Color(0xFFEA580C)
+                                          : const Color(0xFF94A3B8),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Half Day',
+                                            style: GoogleFonts.inter(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w700,
+                                              color: selectedLeaveDuration == 'Half Day'
+                                                  ? const Color(0xFF9A3412)
+                                                  : const Color(0xFF1E293B),
+                                            ),
+                                          ),
+                                          Text(
+                                            'Morning / Afternoon',
+                                            style: GoogleFonts.inter(
+                                              fontSize: 11,
+                                              color: selectedLeaveDuration == 'Half Day'
+                                                  ? const Color(0xFFC2410C)
+                                                  : const Color(0xFF64748B),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+
+                      // Row 3: Leave Reason
+                      Text(
+                        'LEAVE REASON',
+                        style: GoogleFonts.jetBrainsMono(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.9,
+                          color: const Color(0xFF64748B),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F4FA),
+                          borderRadius: BorderRadius.circular(6),
+                          border: errorMessage != null
+                              ? Border.all(color: const Color(0xFFDC2626))
+                              : null,
+                        ),
+                        child: TextField(
+                          controller: reasonCtrl,
+                          maxLines: 3,
+                          onChanged: (_) {
+                            if (errorMessage != null) {
+                              setDialogState(() => errorMessage = null);
+                            }
+                          },
+                          style: GoogleFonts.inter(fontSize: 13, color: const Color(0xFF0F172A)),
+                          decoration: InputDecoration(
+                            hintText: 'e.g., Medical appointment, family function, personal leave...',
+                            hintStyle: GoogleFonts.inter(fontSize: 12.5, color: const Color(0xFF94A3B8)),
+                            border: InputBorder.none,
+                            contentPadding: const EdgeInsets.all(14),
+                          ),
+                        ),
+                      ),
+                      if (errorMessage != null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          errorMessage!,
+                          style: GoogleFonts.inter(fontSize: 11.5, color: const Color(0xFFDC2626)),
+                        ),
+                      ],
+                      const SizedBox(height: 24),
+
+                      // Actions
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            child: Text(
+                              'Cancel',
+                              style: GoogleFonts.inter(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFF64748B),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          ElevatedButton.icon(
+                            onPressed: () {
+                              final reason = reasonCtrl.text.trim();
+                              if (reason.isEmpty) {
+                                setDialogState(() {
+                                  errorMessage = 'Please enter a leave reason.';
+                                });
+                                return;
+                              }
+
+                              final designerObj = designers.firstWhere(
+                                (d) => d.name == selectedDesignerName,
+                                orElse: () => designers.first,
+                              );
+
+                              final newLeave = StudioTask(
+                                id: 'leave_${DateTime.now().millisecondsSinceEpoch}',
+                                date: selectedDateStr,
+                                designerName: designerObj.name,
+                                designerRole: designerObj.designation,
+                                avatarUrl: designerObj.imagePath,
+                                workName: selectedLeaveDuration == 'Half Day' ? 'Half Day Leave' : 'Full Day Leave',
+                                clientName: 'Studio Leave',
+                                typeTag: selectedLeaveDuration,
+                                workBrief: reason,
+                                status: TaskStatus.leave,
+                                timeWindow: selectedLeaveDuration,
+                                timeLogged: 'On Leave',
+                                isLeave: true,
+                                leaveDuration: selectedLeaveDuration,
+                              );
+
+                              setState(() {
+                                _tasks.insert(0, newLeave);
+                              });
+                              FirebaseTaskService().addTask(newLeave);
+                              Navigator.pop(ctx);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Marked ${designerObj.name} as $selectedLeaveDuration Leave on $selectedDateStr',
+                                  ),
+                                  backgroundColor: const Color(0xFFB91C1C),
+                                  duration: const Duration(seconds: 2),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.event_busy_rounded, size: 16, color: Colors.white),
+                            label: Text(
+                              'Mark Leave',
+                              style: GoogleFonts.inter(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFDC2626),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              elevation: 0,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   void _openAddNewWorkDialog({StudioTask? initialPendingTask}) {
@@ -4521,8 +5031,10 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
       ],
     );
 
-    final actions = Row(
-      mainAxisSize: MainAxisSize.min,
+    final actions = Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
@@ -4554,7 +5066,27 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
             ],
           ),
         ),
-        const SizedBox(width: 12),
+        OutlinedButton.icon(
+          onPressed: _openMarkAsLeaveDialog,
+          icon: const Icon(Icons.event_busy_rounded, size: 16, color: Color(0xFFB91C1C)),
+          label: Text(
+            'Mark as Leave',
+            style: GoogleFonts.inter(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: const Color(0xFFB91C1C),
+            ),
+          ),
+          style: OutlinedButton.styleFrom(
+            backgroundColor: const Color(0xFFFEF2F2),
+            foregroundColor: const Color(0xFFB91C1C),
+            side: const BorderSide(color: Color(0xFFFECACA)),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+        ),
         ElevatedButton.icon(
           onPressed: _openAddNewWorkDialog,
           icon: const Icon(Icons.add, size: 16, color: Colors.white),
@@ -4602,7 +5134,7 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
   // --- METRICS ROW (4 CARDS) ---
   Widget _buildMetricsRow({required bool isNarrow, bool isMobile = false}) {
     final dayTasks = _tasks.where((t) => _isTaskInActiveTimeframe(t)).toList();
-    final activeCount = dayTasks.where((t) => t.status == TaskStatus.inProgress || t.status == TaskStatus.pending || t.status == TaskStatus.assigned).length;
+    final activeCount = dayTasks.where((t) => t.status == TaskStatus.inProgress || t.status == TaskStatus.paused || t.status == TaskStatus.pending || t.status == TaskStatus.assigned).length;
     final completedCount = dayTasks.where((t) => t.status == TaskStatus.completed).length;
     final activeStaffCount = dayTasks.map((t) => t.designerName).toSet().length;
 
@@ -4899,6 +5431,15 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
                 });
               }),
               const SizedBox(width: 6),
+              _buildFilterChip('Paused', isSelected: _selectedStatus == 'Paused', onSelected: () {
+                setState(() {
+                  _selectedStatus = 'Paused';
+                  if (_selectedDateFilter == 'Today' || _selectedDateFilter == 'Yesterday' || _selectedDateFilter == 'Custom') {
+                    _selectedDateFilter = 'Last 7 Days';
+                  }
+                });
+              }),
+              const SizedBox(width: 6),
               _buildFilterChip('Pending', isSelected: _selectedStatus == 'Pending', onSelected: () {
                 setState(() {
                   _selectedStatus = 'Pending';
@@ -5069,6 +5610,7 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
   Widget _buildDataTableCard() {
     final tasks = _filteredTasks;
     final isGlobalStatusFilter = _selectedStatus == 'Started' ||
+        _selectedStatus == 'Paused' ||
         _selectedStatus == 'In Progress' ||
         _selectedStatus == 'Pending' ||
         _selectedStatus == 'Assigned';
@@ -5236,8 +5778,25 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
   }
 
   Widget _buildTableRow(StudioTask task) {
+    final bool isLeave = task.isLeave;
+    final bool isHalfDayLeave = isLeave && task.leaveDuration == 'Half Day';
+    final Color? rowBgColor = isLeave
+        ? (isHalfDayLeave ? const Color(0xFFFFEDD5) : const Color(0xFFFEE2E2))
+        : null;
+    final Color leaveAccentColor = isHalfDayLeave
+        ? const Color(0xFFEA580C)
+        : const Color(0xFFDC2626);
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+      decoration: BoxDecoration(
+        color: rowBgColor,
+        border: isLeave
+            ? Border(
+                left: BorderSide(color: leaveAccentColor, width: 3.5),
+              )
+            : null,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -5356,15 +5915,19 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEEF2FF),
+                  color: isLeave
+                      ? (isHalfDayLeave ? const Color(0xFFFED7AA) : const Color(0xFFFECACA))
+                      : const Color(0xFFEEF2FF),
                   borderRadius: BorderRadius.circular(5),
                 ),
                 child: Text(
                   task.typeTag,
                   style: GoogleFonts.jetBrainsMono(
                     fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: const Color(0xFF312E81),
+                    fontWeight: FontWeight.w600,
+                    color: isLeave
+                        ? (isHalfDayLeave ? const Color(0xFF9A3412) : const Color(0xFF991B1B))
+                        : const Color(0xFF312E81),
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -5413,39 +5976,47 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
             width: 120,
             child: Align(
               alignment: Alignment.centerLeft,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(6),
-                onTap: () => _openAttachDialog(task),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: task.attachments.isNotEmpty ? const Color(0xFFEFF6FF) : const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: task.attachments.isNotEmpty ? const Color(0xFFBFDBFE) : const Color(0xFFE2E8F0),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        task.attachments.isNotEmpty ? Icons.image_rounded : Icons.attach_file_rounded,
-                        size: 15,
-                        color: task.attachments.isNotEmpty ? const Color(0xFF2563EB) : const Color(0xFF64748B),
+              child: isLeave
+                  ? Text(
+                      '—',
+                      style: GoogleFonts.jetBrainsMono(
+                        fontSize: 12,
+                        color: const Color(0xFF94A3B8),
                       ),
-                      const SizedBox(width: 5),
-                      Text(
-                        task.attachments.isNotEmpty ? '${task.attachments.length} files' : '+ Attach',
-                        style: GoogleFonts.jetBrainsMono(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: task.attachments.isNotEmpty ? const Color(0xFF1D4ED8) : const Color(0xFF64748B),
+                    )
+                  : InkWell(
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: () => _openAttachDialog(task),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: task.attachments.isNotEmpty ? const Color(0xFFEFF6FF) : const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: task.attachments.isNotEmpty ? const Color(0xFFBFDBFE) : const Color(0xFFE2E8F0),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              task.attachments.isNotEmpty ? Icons.image_rounded : Icons.attach_file_rounded,
+                              size: 15,
+                              color: task.attachments.isNotEmpty ? const Color(0xFF2563EB) : const Color(0xFF64748B),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              task.attachments.isNotEmpty ? '${task.attachments.length} files' : '+ Attach',
+                              style: GoogleFonts.jetBrainsMono(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: task.attachments.isNotEmpty ? const Color(0xFF1D4ED8) : const Color(0xFF64748B),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              ),
+                    ),
             ),
           ),
           const SizedBox(width: 12),
@@ -5457,11 +6028,11 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
               alignment: Alignment.centerLeft,
               child: InkWell(
                 borderRadius: BorderRadius.circular(6),
-                onTap: () => _openUpdateStatusDialog(task),
+                onTap: isLeave ? null : () => _openUpdateStatusDialog(task),
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
-                    color: task.status.bgColor,
+                    color: isHalfDayLeave ? const Color(0xFFFED7AA) : task.status.bgColor,
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Row(
@@ -5471,18 +6042,18 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
                         width: 6,
                         height: 6,
                         decoration: BoxDecoration(
-                          color: task.status.dotColor,
+                          color: isHalfDayLeave ? const Color(0xFFEA580C) : task.status.dotColor,
                           shape: BoxShape.circle,
                         ),
                       ),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
-                          task.status.label,
+                          isLeave ? (isHalfDayLeave ? 'Half Leave' : 'Leave') : task.status.label,
                           style: GoogleFonts.jetBrainsMono(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
-                            color: task.status.textColor,
+                            color: isHalfDayLeave ? const Color(0xFF9A3412) : task.status.textColor,
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -5565,37 +6136,24 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
                   }
                 },
                 itemBuilder: (context) => [
-                  // if (task.status == TaskStatus.pending)
-                  //   PopupMenuItem(
-                  //     value: 'assign_today',
-                  //     child: Row(
-                  //       children: [
-                  //         const Icon(Icons.today_rounded, size: 16, color: Color(0xFF322A86)),
-                  //         const SizedBox(width: 10),
-                  //         Text(
-                  //           'Assign as Today\'s Work',
-                  //           style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w600, color: const Color(0xFF322A86)),
-                  //         ),
-                  //       ],
-                  //     ),
-                  //   ),
-                  PopupMenuItem(
-                    value: 'status',
-                    child: Row(
-                      children: [
-                        const Icon(Icons.published_with_changes_rounded, size: 16, color: Color(0xFF2563EB)),
-                        const SizedBox(width: 10),
-                        Text(
-                          'Update Status',
-                          style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w600, color: const Color(0xFF1E293B)),
-                        ),
-                      ],
+                  if (!isLeave) ...[
+                    PopupMenuItem(
+                      value: 'status',
+                      child: Row(
+                        children: [
+                          const Icon(Icons.published_with_changes_rounded, size: 16, color: Color(0xFF2563EB)),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Update Status',
+                            style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w600, color: const Color(0xFF1E293B)),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  PopupMenuItem(
-                    value: 'edit',
-                    child: Row(
-                      children: [
+                    PopupMenuItem(
+                      value: 'edit',
+                      child: Row(
+                        children: [
                         const Icon(Icons.edit_outlined, size: 16, color: Color(0xFF4F46E5)),
                         const SizedBox(width: 10),
                         Text(
@@ -5619,6 +6177,7 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
                     ),
                   ),
                   const PopupMenuDivider(height: 1),
+                  ],
                   PopupMenuItem(
                     value: 'delete',
                     child: Row(
@@ -5626,7 +6185,7 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
                         const Icon(Icons.delete_outline_rounded, size: 16, color: Color(0xFFDC2626)),
                         const SizedBox(width: 10),
                         Text(
-                          'Delete Task',
+                          isLeave ? 'Delete Leave' : 'Delete Task',
                           style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w600, color: const Color(0xFFDC2626)),
                         ),
                       ],

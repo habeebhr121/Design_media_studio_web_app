@@ -106,6 +106,8 @@ class FirebaseTaskService {
       'timeWindow': task.timeWindow,
       'timeLogged': task.timeLogged,
       'isPriority': task.isPriority,
+      'isLeave': task.isLeave,
+      'leaveDuration': task.leaveDuration,
       'attachments': task.attachments.map((att) => {
         'id': att.id,
         'name': att.name,
@@ -179,6 +181,8 @@ class FirebaseTaskService {
       timeWindow: data['timeWindow'] as String? ?? '09:00 AM - ---',
       timeLogged: data['timeLogged'] as String? ?? '0h 00m logged',
       isPriority: data['isPriority'] as bool? ?? false,
+      isLeave: data['isLeave'] as bool? ?? false,
+      leaveDuration: data['leaveDuration'] as String? ?? 'Full Day',
       attachments: attachments,
     );
   }

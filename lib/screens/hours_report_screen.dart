@@ -268,7 +268,7 @@ class _HoursReportScreenState extends State<HoursReportScreen> {
       }
 
       final completedCount = timeframeTasks.where((t) => t.status == TaskStatus.completed).length;
-      final activeCount = timeframeTasks.where((t) => t.status == TaskStatus.inProgress || t.status == TaskStatus.pending || t.status == TaskStatus.assigned).length;
+      final activeCount = timeframeTasks.where((t) => t.status == TaskStatus.inProgress || t.status == TaskStatus.paused || t.status == TaskStatus.pending || t.status == TaskStatus.assigned).length;
       const quota = 40.0;
       final progress = quota > 0 ? (logged / quota).clamp(0.0, 1.0) : 0.0;
       final statusBadge = completedCount > 0 ? 'High Output' : (activeCount > 0 ? 'Active' : 'Idle');
@@ -821,7 +821,7 @@ class _HoursReportScreenState extends State<HoursReportScreen> {
     }
 
     final completedCount = currentTasks.where((t) => t.status == TaskStatus.completed).length;
-    final activeReviewCount = currentTasks.where((t) => t.status == TaskStatus.inProgress || t.status == TaskStatus.pending || t.status == TaskStatus.assigned).length;
+    final activeReviewCount = currentTasks.where((t) => t.status == TaskStatus.inProgress || t.status == TaskStatus.paused || t.status == TaskStatus.pending || t.status == TaskStatus.assigned).length;
     final activeStaff = currentTasks.map((t) => t.designerName).toSet().length;
     final designerCount = activeStaff > 0 ? activeStaff : (designers.isNotEmpty ? designers.length : 1);
     final avgDaily = totalLogged / designerCount;
