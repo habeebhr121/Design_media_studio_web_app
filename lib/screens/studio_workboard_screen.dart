@@ -1159,40 +1159,8 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
                             ],
                           ),
                         ),
-                      ] else if (currentStatus == TaskStatus.paused) ...[
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF5F3FF),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFDDD6FE)),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.pause_circle_outline_rounded, size: 18, color: Color(0xFF6D28D9)),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Session Paused (Lunch / Break)',
-                                      style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: const Color(0xFF5B21B6)),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      'Started at ${_formatTimeOfDay(startTime)} • Switch back to "Started" when work resumes.',
-                                      style: GoogleFonts.jetBrainsMono(fontSize: 10.5, color: const Color(0xFF7C3AED)),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
                       ] else ...[
-                        // Option to enter/pick End Time and Start Time for Pending or Completed
+                        // Option to enter/pick End Time and Start Time for Paused, Pending, or Completed
                         Container(
                           width: double.infinity,
                           padding: const EdgeInsets.all(14),
@@ -1406,9 +1374,6 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
                                 } else if (currentStatus == TaskStatus.inProgress) {
                                   task.timeWindow = '${_formatTimeOfDay(startTime)} - ---';
                                   task.timeLogged = 'Started';
-                                } else if (currentStatus == TaskStatus.paused) {
-                                  task.timeWindow = '${_formatTimeOfDay(startTime)} - ---';
-                                  task.timeLogged = 'Paused';
                                 } else {
                                   task.timeWindow = '${_formatTimeOfDay(startTime)} - ${_formatTimeOfDay(endTime)}';
                                   task.timeLogged = calculated.formattedLogged;
@@ -2095,7 +2060,7 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
                             if (selectedStatus == TaskStatus.assigned) {
                               finalWindow = _formatTimeOfDay(selectedStartTime);
                               finalLogged = 'Assigned';
-                            } else if (selectedEndTime != null && selectedStatus != TaskStatus.inProgress && selectedStatus != TaskStatus.paused) {
+                            } else if (selectedEndTime != null && selectedStatus != TaskStatus.inProgress) {
                               final calc = _calculateTimeLogged(selectedStartTime, selectedEndTime!);
                               finalWindow = '${_formatTimeOfDay(selectedStartTime)} - ${_formatTimeOfDay(selectedEndTime!)}';
                               finalLogged = calc.formattedLogged;
@@ -5439,15 +5404,15 @@ class _StudioWorkboardScreenState extends State<StudioWorkboardScreen> {
                 });
               }),
               const SizedBox(width: 6),
-              _buildFilterChip('Paused', isSelected: _selectedStatus == 'Paused', onSelected: () {
-                setState(() {
-                  _selectedStatus = 'Paused';
-                  if (_selectedDateFilter == 'Today' || _selectedDateFilter == 'Yesterday' || _selectedDateFilter == 'Custom') {
-                    _selectedDateFilter = 'Last 7 Days';
-                  }
-                });
-              }),
-              const SizedBox(width: 6),
+              // _buildFilterChip('Paused', isSelected: _selectedStatus == 'Paused', onSelected: () {
+              //   setState(() {
+              //     _selectedStatus = 'Paused';
+              //     if (_selectedDateFilter == 'Today' || _selectedDateFilter == 'Yesterday' || _selectedDateFilter == 'Custom') {
+              //       _selectedDateFilter = 'Last 7 Days';
+              //     }
+              //   });
+              // }),
+              // const SizedBox(width: 6),
               _buildFilterChip('Pending', isSelected: _selectedStatus == 'Pending', onSelected: () {
                 setState(() {
                   _selectedStatus = 'Pending';
